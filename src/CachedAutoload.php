@@ -3,7 +3,7 @@
 namespace kalanis\kw_autoload;
 
 if (!class_exists('\kalanis\kw_autoload\Autoload')) {
-    require_once __DIR__ . '/Autoload.php';
+    require_once __DIR__ . DIRECTORY_SEPARATOR . 'Autoload.php';
     Autoload::setBasePath(realpath(implode(DIRECTORY_SEPARATOR, [__DIR__ , '..', '..', '..', '..'])));
 }
 
