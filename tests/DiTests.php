@@ -276,9 +276,55 @@ class DiTests extends TestingBase
         $di = \kalanis\kw_autoload\DependencyInjection::getInstance();
         $di->setParamNamesForAdditional(['passThings']);
         try {
-            $di->initClass(XTest8::class, ['foo' => 'bar', 'baz' => 'dfh']);
+            $obj = $di->initClass(XTest8::class, ['foo' => 'bar', 'baz' => 'dfh']);
+            if (!$obj instanceof XTest8) {
+                throw new AloadTestingException('Died because this is not wanted class!');
+            }
+            if (['foo' => 'bar', 'baz' => 'dfh'] !== $obj->passThings) {
+                throw new AloadTestingException('Died because *passThings* contains wrong data!');
+            }
         } catch (ReflectionException $ex) {
             throw new AloadTestingException('Died for using additional class params when set!');
+        }
+    }
+
+    /**
+     * Try to get class when you pass default params
+     * @throws AloadTestingException
+     */
+    protected function testGlobalAdditionalParamsNothing(): void
+    {
+        $di = \kalanis\kw_autoload\DependencyInjection::getInstance();
+        $di->addGlobalAdditionalParams([]);
+        try {
+            $di->initClass(XTest9::class);
+            throw new AloadTestingException('Died for wanting additional class params when nothing set!');
+        } catch (ReflectionException $ex) {
+            // pass
+        }
+    }
+
+    /**
+     * Try to get class when you pass default params
+     * @throws AloadTestingException
+     */
+    protected function testGlobalAdditionalParamsUsed(): void
+    {
+        $di = \kalanis\kw_autoload\DependencyInjection::getInstance();
+        $di->addGlobalAdditionalParams(['someThing' => 'fez', 'elseThing' => 951324]);
+        try {
+            $obj = $di->initClass(XTest9::class);
+            if (!$obj instanceof XTest9) {
+                throw new AloadTestingException('Died because this is not wanted class!');
+            }
+            if ('fez' !== $obj->someThing) {
+                throw new AloadTestingException('Died because *someThing* contains wrong data!');
+            }
+            if (951324 !== $obj->elseThing) {
+                throw new AloadTestingException('Died because *elseThing* contains wrong data!');
+            }
+        } catch (ReflectionException $ex) {
+            throw new AloadTestingException('Died for using global additional class params when set!');
         }
     }
 
@@ -448,8 +494,24 @@ class XTest7
 
 class XTest8
 {
+    public array $passThings;
+
     public function __construct(array $passThings)
     {
+        $this->passThings = $passThings;
+    }
+}
+
+
+class XTest9
+{
+    public string $someThing;
+    public int $elseThing;
+
+    public function __construct(string $someThing, int $elseThing)
+    {
+        $this->someThing = $someThing;
+        $this->elseThing = $elseThing;
     }
 }
 

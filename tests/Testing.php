@@ -19,8 +19,9 @@ require_once __DIR__ . DIRECTORY_SEPARATOR . 'TestingBase.php';
  * @package kalanis\kw_load
  *
  * Testing of autoloader
- * Someone said it is not possible. Ahem...
+ * Someone said it is not possible to test an autoloader. Ahem...
  * It needs prepared structure with available classes and autoloader that throws an exception when path is not found.
+ * Both is here ready to use.
  */
 class Testing extends TestingBase
 {

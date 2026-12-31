@@ -11,18 +11,24 @@ use ReflectionException;
  * Class DependencyInjection
  * @package kalanis\kw_autoload
  * Load classes via Dependency Injection system
- * Cannot initialize everything - some things need to be initialized first and only then they can be used through this DI.
- * That's due necessity to set param types - and many of them can have primitive types like string or integer.
+ * Cannot initialize everything at once - some things need to be initialized first and only then they can be used
+ * through this DI library. This is also true for this class itself - you must add its representation in bootstrap back
+ * to enable it for other classes. That's due necessity to set param types - and many of them can have primitive types
+ * like string or integer.
+ * @template T of object
  */
 class DependencyInjection
 {
     protected static ?DependencyInjection $instance = null;
 
-    /** @var array<string, object> */
-    protected array $classes = [];
+    /** @var array<string|class-string<T>, object|T> */
+    protected array $storedClasses = [];
 
     /** @var string[] */
     protected array $paramNamesForAdditionalParams = [];
+
+    /** @var array<string, mixed> */
+    protected array $globalAdditionalParams = [];
 
     public static function getInstance(): self
     {
@@ -44,7 +50,8 @@ class DependencyInjection
     }
 
     /**
-     * @param string[] $names Which param names will get the whole passed configuration, not just the named parts
+     * Which param names will get the whole passed configuration, not just the named parts
+     * @param string[] $names
      */
     public function setParamNamesForAdditional(array $names): void
     {
@@ -52,27 +59,36 @@ class DependencyInjection
     }
 
     /**
+     * Which params chosen by name will be added to classes when asked by constructors
+     * @param array<string, mixed> $params
+     */
+    public function addGlobalAdditionalParams(array $params): void
+    {
+        $this->globalAdditionalParams = $params + $this->globalAdditionalParams;
+    }
+
+    /**
      * Add representation of class
-     * @param string $forWhat usually what has been returned from "get_class()" or "$obj::class"
-     * @param object $willBeRepresented instance itself
+     * @param string|class-string<T> $forWhat usually what has been returned from "get_class()" or "$obj::class"
+     * @param object|T $willBeRepresented instance itself
      */
     public function addRep(string $forWhat, object $willBeRepresented): void
     {
-        $this->classes[$forWhat] = $willBeRepresented;
+        $this->storedClasses[$forWhat] = $willBeRepresented;
     }
 
     /**
      * Add class directly
-     * @param object $willBeRepresented
+     * @param object|T $willBeRepresented
      */
     public function addClassRep(object $willBeRepresented): void
     {
-        $this->classes[get_class($willBeRepresented)] = $willBeRepresented;
+        $this->storedClasses[get_class($willBeRepresented)] = $willBeRepresented;
     }
 
     /**
      * Add class directly - also add extends and interfaces
-     * @param object $willBeRepresented
+     * @param object|T $willBeRepresented
      * @throws ReflectionException
      */
     public function addClassWithDeepInstances(object $willBeRepresented): void
@@ -82,7 +98,7 @@ class DependencyInjection
 
     /**
      * @param string $forWhat
-     * @param object $willBeRepresented
+     * @param object|T $willBeRepresented
      * @throws ReflectionException
      */
     protected function addClassDeepInstances(string $forWhat, object $willBeRepresented): void
@@ -102,22 +118,22 @@ class DependencyInjection
 
     /**
      * Get class by its known representation
-     * @param string $what
-     * @return object|null
+     * @param class-string<T>|string $what
+     * @return T|object|null
      */
     public function getRep(string $what): ?object
     {
-        return $this->hasRep($what) ? $this->classes[$what] : null;
+        return $this->hasRep($what) ? $this->storedClasses[$what] : null;
     }
 
     /**
      * Has class known representation in current run?
-     * @param string $what
+     * @param class-string<T>|string $what
      * @return bool
      */
     public function hasRep(string $what): bool
     {
-        return !empty($this->classes[$what]);
+        return !empty($this->storedClasses[$what]);
     }
 
     /**
@@ -137,7 +153,7 @@ class DependencyInjection
      * Initialize class with usage of known representations
      * Use either param type/instance or name to lookup in known representations
      * @param string $which
-     * @param array<string, mixed> $additionalParams
+     * @param array<string, mixed> $additionalParams locally known params
      * @throws ReflectionException
      * @return object|null
      */
@@ -181,24 +197,37 @@ class DependencyInjection
                 // nothing here
             }
 
-            // by external data - class type
+            // by external data passed locally - use class type
             if (isset($additionalParams[$classType])) {
                 $initParams[] = $additionalParams[$classType];
                 continue;
             }
 
-            // by external data - param name
-            $paramName = strval($parameter->getName());
+            // by external data passed locally - use param name
+            $paramName = $parameter->getName();
             if (isset($additionalParams[$paramName])) {
                 $initParams[] = $additionalParams[$paramName];
                 continue;
             }
 
+            // by external data passed globally - use class type
+            if (isset($this->globalAdditionalParams[$classType])) {
+                $initParams[] = $this->globalAdditionalParams[$classType];
+                continue;
+            }
+
+            // by external data passed globally - use param name
+            if (isset($this->globalAdditionalParams[$paramName])) {
+                $initParams[] = $this->globalAdditionalParams[$paramName];
+                continue;
+            }
+
             // default value set
             try {
-                $defaultParam = $parameter->getDefaultValue();
-                $initParams[] = $defaultParam;
-                continue;
+                if ($parameter->isDefaultValueAvailable()) {
+                    $initParams[] = $parameter->getDefaultValue();
+                    continue;
+                }
             } catch (ReflectionException $ex) {
                 // set nothing, will fail
                 // next...
@@ -219,10 +248,10 @@ class DependencyInjection
 
     /**
      * Initialize class and store it for future usage - shallow lookup
-     * @param string $which
+     * @param string|class-string<T> $which
      * @param array<string, mixed> $additionalParams
      * @throws ReflectionException
-     * @return object|null
+     * @return object|T|null
      */
     public function initStoredClass(string $which, array $additionalParams = []): ?object
     {
@@ -240,10 +269,10 @@ class DependencyInjection
 
     /**
      * Initialize class and store it for future usage - deep lookup in new class
-     * @param string $which
+     * @param string|class-string<T> $which
      * @param array<string, mixed> $additionalParams
      * @throws ReflectionException
-     * @return object|null
+     * @return object|T|null
      */
     public function initDeepStoredClass(string $which, array $additionalParams = []): ?object
     {
