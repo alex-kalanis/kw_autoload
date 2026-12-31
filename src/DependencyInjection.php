@@ -19,6 +19,7 @@ use ReflectionException;
  */
 class DependencyInjection
 {
+    /** @var DependencyInjection<T>|null */
     protected static ?DependencyInjection $instance = null;
 
     /** @var array<string|class-string<T>, object|T> */
@@ -30,6 +31,9 @@ class DependencyInjection
     /** @var array<string, mixed> */
     protected array $globalAdditionalParams = [];
 
+    /**
+     * @return self<T>
+     */
     public static function getInstance(): self
     {
         if (empty(static::$instance)) {
